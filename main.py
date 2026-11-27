@@ -15,6 +15,8 @@ from provider.kredione_provider import send_otp as kredione_send_otp
 from provider.rc_provider import send_otp as rc_send_otp
 from provider.rc_provider_sms import send_otp as rc_send_sms_otp
 from provider.kreditnavigator_provider import send_otp as kreditnavigator_send_otp
+from provider.jenius_provider import send_otp as jenius_send_otp
+
 
 COOLDOWN_SECONDS = 60
 
@@ -24,6 +26,7 @@ PROVIDERS: list[tuple[str, object]] = [
     ("KrediOne",         kredione_send_otp),
     ("RupiahCepat",      rc_send_otp),
     ("RupiahCepat SMS",  rc_send_sms_otp),
+    ("Jenius",           jenius_send_otp),
     #("KreditNavigator",  kreditnavigator_send_otp),
 ]
 
