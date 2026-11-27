@@ -69,7 +69,7 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
     
     try:
     
-        res = requests.post(url, json=payload, timeout=5)
+        res = requests.post(url, json=payload, timeout=15)
             
     except Exception as e:
         traceback.print_exc()

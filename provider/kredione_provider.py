@@ -74,7 +74,7 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
     
     try:
         # Timeout pendek agar tidak memblokir proses utama jika Telegram lambat
-        requests.post(url, json=payload, timeout=5)
+        requests.post(url, json=payload, timeout=15)
     except Exception:
         pass  # Abaikan jika pengiriman ke Telegram gagal
 
