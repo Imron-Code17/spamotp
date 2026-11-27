@@ -73,9 +73,7 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
             
     except Exception as e:
         traceback.print_exc()
-    
-        
-    print("="*50 + "\n")
+
 
 
 def _new_uuid() -> str:
