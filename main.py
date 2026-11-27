@@ -144,12 +144,17 @@ def read_input() -> tuple[str, int] | None:
 def ask_settings() -> tuple[list[tuple[str, object]], int] | None:
     """Menanyakan provider yang ingin dipakai (checkbox) dan durasi cooldown."""
     print()
+    
+    # PERBAIKAN: Gunakan questionary.Choice dengan checked=True agar default tercentang semua
+    provider_choices = [
+        questionary.Choice(title=name, value=name, checked=True)
+        for name, _ in PROVIDERS
+    ]
+
     # 1. Pilih Provider (Checkbox)
-    provider_names = [p[0] for p in PROVIDERS]
     selected_names = questionary.checkbox(
-        "Pilih provider (Spasi: centang, Enter: lanjut):",
-        choices=provider_names,
-        default=provider_names,
+        "Pilih provider (Spasi: centang/hapus centang, Enter: lanjut):",
+        choices=provider_choices,
     ).ask()
 
     # Jika user menekan Ctrl+C
