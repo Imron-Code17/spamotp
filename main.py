@@ -4,6 +4,12 @@ import math
 import re
 import shutil
 import time
+import os
+
+from dotenv import load_dotenv
+
+# Muat file .env
+load_dotenv() 
 
 from rich.console import Console
 from rich.text import Text
