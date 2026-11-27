@@ -16,7 +16,7 @@ from provider.rc_provider import send_otp as rc_send_otp
 from provider.rc_provider_sms import send_otp as rc_send_sms_otp
 from provider.kreditnavigator_provider import send_otp as kreditnavigator_send_otp
 
-COOLDOWN_SECONDS = 5
+COOLDOWN_SECONDS = 10
 
 PROVIDERS: list[tuple[str, object]] = [
 #    ("AdaKami",          adakami_send_otp),

@@ -144,7 +144,7 @@ class _RupiahCepatAuth:
             "/api/v2/request_auth_code",
             {
                 "mobile": mobile,
-                "sms_type": "8",
+                "sms_type": "7",
                 "otp_channel": channel,
             },
         )
