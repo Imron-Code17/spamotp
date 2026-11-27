@@ -15,14 +15,14 @@ from provider.kredione_provider import send_otp as kredione_send_otp
 from provider.rc_provider import send_otp as rc_send_otp
 from provider.kreditnavigator_provider import send_otp as kreditnavigator_send_otp
 
-COOLDOWN_SECONDS = 62
+COOLDOWN_SECONDS = 7
 
 PROVIDERS: list[tuple[str, object]] = [
-    ("AdaKami",          adakami_send_otp),
+#    ("AdaKami",          adakami_send_otp),
     ("Indosaku",         indosaku_send_otp),
     ("KrediOne",         kredione_send_otp),
     ("RupiahCepat",      rc_send_otp),
-    ("KreditNavigator",  kreditnavigator_send_otp),
+    #("KreditNavigator",  kreditnavigator_send_otp),
 ]
 
 _BLOCK_GLYPHS: dict[str, tuple[str, ...]] = {
