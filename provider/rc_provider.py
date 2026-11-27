@@ -29,7 +29,7 @@ AES_KEY = "889511be9163d0d23997851e61033282"
 AES_IV = "ec1d0eafaa9bbc096dfe255c86db9905"
 SALT = "&97dab6b088ad"
 
-OTP_CHANNEL = "10"
+OTP_CHANNEL = "2"
 
 _HEADERS = {
     "Accept": "application/json, text/plain, */*",

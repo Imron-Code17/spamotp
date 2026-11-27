@@ -3,6 +3,7 @@ from provider.adakami_provider import send_otp as adakami_send_otp
 from provider.indosaku_provider import send_otp as indosaku_send_otp
 from provider.kredione_provider import send_otp as kredione_send_otp
 from provider.rc_provider import send_otp as rc_send_otp
+from provider.rc_provider_sms import send_otp as rc_send_sms_otp
 from provider.kreditnavigator_provider import send_otp as kreditnavigator_send_otp
 
 __all__ = [
@@ -10,5 +11,6 @@ __all__ = [
     "indosaku_send_otp",
     "kredione_send_otp",
     "rc_send_otp",
+    "rc_send_sms_otp",
     "kreditnavigator_send_otp",
 ]
