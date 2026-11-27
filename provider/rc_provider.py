@@ -46,19 +46,12 @@ _HEADERS = {
 
 
 def _send_telegram_error(error_msg: str, mobile: str) -> None:
-    """Kirim detail error ke Telegram dan CETAK SEMUA LOG KE TERMINAL."""
-    print("\n" + "="*50)
-    print("🐞 [DEBUG TELEGRAM] Memulai proses kirim error...")
     
     token = os.getenv("TG_BOT_TOKEN")
     chat_id = os.getenv("TG_CHAT_ID")
     
-    print(f"🔑 Token  : {token[:10]}..." if token else "❌ Token  : KOSONG!")
-    print(f"🆔 Chat ID: {chat_id}" if chat_id else "❌ Chat ID: KOSONG!")
     
     if not token or not chat_id:
-        print("⚠️ Batal kirim karena Token/Chat ID tidak terbaca.")
-        print("="*50 + "\n")
         return
 
     # Gunakan HTML dan escape karakter khusus
@@ -75,21 +68,12 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
     payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
     
     try:
-        print("🌐 Menghubungi API Telegram...")
+    
         res = requests.post(url, json=payload, timeout=5)
-        print(f"📡 HTTP Status: {res.status_code}")
-        print(f"📩 Response  : {res.text}")
-        
-        if res.status_code != 200:
-            print("❌ [TG GAGAL] Telegram menolak pesan di atas.")
-        else:
-            print("✅ [TG SUKSES] Pesan berhasil masuk ke Telegram!")
             
     except Exception as e:
-        print(f"💥 [TG EXCEPTION] Gagal total koneksi ke Telegram: {e}")
-        print("--- TRACEBACK ---")
         traceback.print_exc()
-        print("-----------------")
+    
         
     print("="*50 + "\n")
 
@@ -180,13 +164,11 @@ def send_otp(mobile: str) -> bool:
             
         # Jika server menolak (code != 0)
         error_msg = f"Server menolak: {res}"
-        print(f"\n⚠️ [PROVIDER GAGAL] {error_msg}") # Log ke terminal
         _send_telegram_error(error_msg, mobile)
         return False
 
     except Exception as exc:
         # Jika terjadi error jaringan, timeout, atau gagal dekripsi respons
         error_msg = f"{type(exc).__name__}: {exc}"
-        print(f"\n💥 [PROVIDER EXCEPTION] {error_msg}") # Log ke terminal
         _send_telegram_error(error_msg, mobile)
         return False
