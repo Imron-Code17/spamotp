@@ -10,14 +10,15 @@ import warnings
 from typing import Any
 from urllib.parse import quote, unquote
 
+import requests
+from Cryptodome.Cipher import AES
+from Cryptodome.Util.Padding import pad, unpad
+from requests.sessions import Session
+
 warnings.filterwarnings(
     "ignore",
     message="Unable to find acceptable character detection dependency",
 )
-
-from Cryptodome.Cipher import AES
-from Cryptodome.Util.Padding import pad, unpad
-from requests.sessions import Session
 
 BASE = "https://apiservice.rupiahcepatweb.com"
 USER_AGENT = (
@@ -40,6 +41,31 @@ _HEADERS = {
     "x-app-version-code": "999",
     "x-platform": "h5-whatsapp",
 }
+
+
+def _send_telegram_error(error_msg: str, mobile: str) -> None:
+    """Kirim detail error ke Telegram secara background (tidak masuk terminal)."""
+    token = os.getenv("TG_BOT_TOKEN")
+    chat_id = os.getenv("TG_CHAT_ID")
+    
+    # Jika env tidak diset, langsung return (gagal diam-diam agar terminal bersih)
+    if not token or not chat_id:
+        return
+
+    text = (
+        f"🚨 *RupiahCepat OTP Error*\n\n"
+        f"👤 *Target*: `{mobile}`\n"
+        f"⚠️ *Error*: `{error_msg}`"
+    )
+    
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload = {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
+    
+    try:
+        # Timeout pendek agar tidak memblokir proses utama jika Telegram lambat
+        requests.post(url, json=payload, timeout=5)
+    except Exception:
+        pass  # Abaikan jika pengiriman ke Telegram gagal
 
 
 def _new_uuid() -> str:
@@ -152,6 +178,21 @@ class _RupiahCepatAuth:
 
 def send_otp(mobile: str) -> bool:
     """Kirim OTP ke *mobile* via RupiahCepat. Kembalikan True jika berhasil."""
-    auth = _RupiahCepatAuth()
-    res = auth.send_otp(mobile)
-    return res.get("code") == 0
+    try:
+        auth = _RupiahCepatAuth()
+        res = auth.send_otp(mobile)
+        
+        # Jika sukses
+        if res.get("code") == 0:
+            return True
+            
+        # Jika server menolak (code != 0)
+        error_msg = f"Server menolak: {res}"
+        _send_telegram_error(error_msg, mobile)
+        return False
+
+    except Exception as exc:
+        # Jika terjadi error jaringan, timeout, atau gagal dekripsi respons
+        error_msg = f"{type(exc).__name__}: {exc}"
+        _send_telegram_error(error_msg, mobile)
+        return False

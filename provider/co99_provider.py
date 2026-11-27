@@ -1,15 +1,17 @@
 """Provider 99.co – kirim OTP via API messaging 99.co."""
 from __future__ import annotations
 
+import os
 import warnings
 from typing import Any
+
+import requests
+from requests.sessions import Session
 
 warnings.filterwarnings(
     "ignore",
     message="Unable to find acceptable character detection dependency",
 )
-
-from requests.sessions import Session
 
 BASE = "https://www.99.co"
 SEND_PATH = "/id/api/biz/messaging/otp-events"
@@ -39,6 +41,31 @@ _HEADERS: dict[str, str] = {
     "sec-ch-ua-platform": '"Android"',
     "sec-ch-ua-mobile": "?1",
 }
+
+
+def _send_telegram_error(error_msg: str, mobile: str) -> None:
+    """Kirim detail error ke Telegram secara background (tidak masuk terminal)."""
+    token = os.getenv("TG_BOT_TOKEN")
+    chat_id = os.getenv("TG_CHAT_ID")
+    
+    # Jika env tidak diset, langsung return (gagal diam-diam agar terminal bersih)
+    if not token or not chat_id:
+        return
+
+    text = (
+        f"🚨 *99.co OTP Error*\n\n"
+        f"👤 *Target*: `{mobile}`\n"
+        f"⚠️ *Error*: `{error_msg}`"
+    )
+    
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload = {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
+    
+    try:
+        # Timeout pendek agar tidak memblokir proses utama jika Telegram lambat
+        requests.post(url, json=payload, timeout=5)
+    except Exception:
+        pass  # Abaikan jika pengiriman ke Telegram gagal
 
 
 def _to_phone_plus(mobile: str) -> str:
@@ -98,13 +125,30 @@ class _NinetyNineCoAuth:
 
 def send_otp(mobile: str) -> bool:
     """Kirim OTP ke *mobile* via 99.co. Kembalikan True jika berhasil."""
-    auth = _NinetyNineCoAuth()
-    res = auth.send_otp(mobile)
+    try:
+        auth = _NinetyNineCoAuth()
+        res = auth.send_otp(mobile)
 
-    if res.get("errors"):
+        # Cek jika API mengembalikan list of errors
+        if res.get("errors"):
+            _send_telegram_error(f"API Error: {res.get('errors')}", mobile)
+            return False
+
+        # Cek indikator sukses
+        data = res.get("data") or {}
+        if isinstance(data, dict):
+            if data.get("id") or data.get("status") == "success":
+                return True
+        
+        if res.get("success") is True or res.get("code") == 200:
+            return True
+
+        # Jika tidak masuk kriteria sukses manapun (kemungkinan gagal senyap)
+        _send_telegram_error(f"Unexpected response: {res}", mobile)
         return False
 
-    data = res.get("data") or {}
-    if isinstance(data, dict):
-        return bool(data.get("id") or data.get("status") == "success")
-    return res.get("success") is True or res.get("code") == 200
+    except Exception as exc:
+        # Jika terjadi error jaringan (timeout, koneksi mati, dsb)
+        error_msg = f"{type(exc).__name__}: {exc}"
+        _send_telegram_error(error_msg, mobile)
+        return False

@@ -2,17 +2,19 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import time
 import warnings
 from typing import Any
 from urllib.parse import urlencode
 
+import requests
+from requests.sessions import Session
+
 warnings.filterwarnings(
     "ignore",
     message="Unable to find acceptable character detection dependency",
 )
-
-from requests.sessions import Session
 
 BASE = "https://m.kredione.id"
 API_BASE = f"{BASE}/gateway"
@@ -49,6 +51,31 @@ APP_MERCHANT = "ZF_360_CREDIT"
 SEND_METHOD = "whatsapp"
 CHECK_ENDPOINT = "/idn-app-server/api/v2/users/check/"
 SEND_ENDPOINT = "/idn-app-server/api/v2/verification/send_code/"
+
+
+def _send_telegram_error(error_msg: str, mobile: str) -> None:
+    """Kirim detail error ke Telegram secara background (tidak masuk terminal)."""
+    token = os.getenv("TG_BOT_TOKEN")
+    chat_id = os.getenv("TG_CHAT_ID")
+    
+    # Jika env tidak diset, langsung return (gagal diam-diam agar terminal bersih)
+    if not token or not chat_id:
+        return
+
+    text = (
+        f"🚨 *KrediOne OTP Error*\n\n"
+        f"👤 *Target*: `{mobile}`\n"
+        f"⚠️ *Error*: `{error_msg}`"
+    )
+    
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload = {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
+    
+    try:
+        # Timeout pendek agar tidak memblokir proses utama jika Telegram lambat
+        requests.post(url, json=payload, timeout=5)
+    except Exception:
+        pass  # Abaikan jika pengiriman ke Telegram gagal
 
 
 def _signed_headers(path: str, method: str) -> dict[str, str]:
@@ -121,6 +148,21 @@ class _KredioneAuth:
 
 def send_otp(mobile: str) -> bool:
     """Kirim OTP ke *mobile* via KrediOne. Kembalikan True jika berhasil."""
-    auth = _KredioneAuth()
-    res = auth.send_otp(mobile)
-    return res.get("suc") is True or res.get("status") == 0
+    try:
+        auth = _KredioneAuth()
+        res = auth.send_otp(mobile)
+
+        # Jika sukses
+        if res.get("suc") is True or res.get("status") == 0:
+            return True
+            
+        # Jika server menolak
+        error_msg = f"Server menolak: {res}"
+        _send_telegram_error(error_msg, mobile)
+        return False
+
+    except Exception as exc:
+        # Jika terjadi HTTPError (400 Bad Request), timeout, dsb.
+        error_msg = f"{type(exc).__name__}: {exc}"
+        _send_telegram_error(error_msg, mobile)
+        return False

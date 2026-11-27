@@ -7,14 +7,15 @@ import os
 import warnings
 from typing import Any
 
+import requests
+from Cryptodome.Cipher import AES
+from Cryptodome.Util.Padding import pad, unpad
+from requests.sessions import Session
+
 warnings.filterwarnings(
     "ignore",
     message="Unable to find acceptable character detection dependency",
 )
-
-from Cryptodome.Cipher import AES
-from Cryptodome.Util.Padding import pad, unpad
-from requests.sessions import Session
 
 BASE = "https://app.indosaku.id"
 SEND_PATH = "/jdn49uXCY9hp/mvNa/f8t_UdUf"
@@ -33,6 +34,31 @@ _HEADERS: dict[str, str] = {
     "Content-Type": "application/json; charset=UTF-8",
     "User-Agent": "okhttp/4.12.0",
 }
+
+
+def _send_telegram_error(error_msg: str, mobile: str) -> None:
+    """Kirim detail error ke Telegram secara background (tidak masuk terminal)."""
+    token = os.getenv("TG_BOT_TOKEN")
+    chat_id = os.getenv("TG_CHAT_ID")
+    
+    # Jika env tidak diset, langsung return (gagal diam-diam agar terminal bersih)
+    if not token or not chat_id:
+        return
+
+    text = (
+        f"🚨 *Indosaku OTP Error*\n\n"
+        f"👤 *Target*: `{mobile}`\n"
+        f"⚠️ *Error*: `{error_msg}`"
+    )
+    
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload = {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
+    
+    try:
+        # Timeout pendek agar tidak memblokir proses utama jika Telegram lambat
+        requests.post(url, json=payload, timeout=5)
+    except Exception:
+        pass  # Abaikan jika pengiriman ke Telegram gagal
 
 
 def _random_android_id() -> str:
@@ -86,7 +112,22 @@ class _IndosakuAuth:
 
 def send_otp(mobile: str) -> bool:
     """Kirim OTP ke *mobile* via Indosaku. Kembalikan True jika berhasil."""
-    auth = _IndosakuAuth()
-    res = auth.send_otp(mobile)
-    data = res.get("data") or {}
-    return res.get("code") == 200 and data.get("tsFzo") == 1
+    try:
+        auth = _IndosakuAuth()
+        res = auth.send_otp(mobile)
+        data = res.get("data") or {}
+
+        # Jika sukses
+        if res.get("code") == 200 and data.get("tsFzo") == 1:
+            return True
+
+        # Jika server menolak (code != 200 atau tsFzo != 1)
+        error_msg = f"Server menolak: code={res.get('code')}, data={data}"
+        _send_telegram_error(error_msg, mobile)
+        return False
+
+    except Exception as exc:
+        # Jika terjadi error jaringan, timeout, atau gagal dekripsi respons
+        error_msg = f"{type(exc).__name__}: {exc}"
+        _send_telegram_error(error_msg, mobile)
+        return False

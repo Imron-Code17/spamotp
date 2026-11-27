@@ -3,8 +3,12 @@ from __future__ import annotations
 
 import base64
 import importlib
+import os
 import warnings
 from typing import Any
+
+import requests
+from requests.sessions import Session
 
 warnings.filterwarnings(
     "ignore",
@@ -12,7 +16,6 @@ warnings.filterwarnings(
 )
 
 import numpy as np
-from requests.sessions import Session
 
 cv2: Any = importlib.import_module("cv2")
 
@@ -38,6 +41,31 @@ _HEADERS = {
 }
 
 MSG_TYPE = 2
+
+
+def _send_telegram_error(error_msg: str, mobile: str) -> None:
+    """Kirim detail error ke Telegram secara background (tidak masuk terminal)."""
+    token = os.getenv("TG_BOT_TOKEN")
+    chat_id = os.getenv("TG_CHAT_ID")
+    
+    # Jika env tidak diset, langsung return (gagal diam-diam agar terminal bersih)
+    if not token or not chat_id:
+        return
+
+    text = (
+        f"🚨 *AdaKami OTP Error*\n\n"
+        f"👤 *Target*: `{mobile}`\n"
+        f"⚠️ *Error*: `{error_msg}`"
+    )
+    
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload = {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
+    
+    try:
+        # Timeout pendek agar tidak memblokir proses utama jika Telegram lambat
+        requests.post(url, json=payload, timeout=5)
+    except Exception:
+        pass  # Abaikan jika pengiriman ke Telegram gagal (misal internet mati)
 
 
 def _new_session() -> Session:
@@ -117,6 +145,21 @@ class _AdakamiAuth:
 
 def send_otp(mobile: str) -> bool:
     """Kirim OTP ke *mobile* via AdaKami. Kembalikan True jika berhasil."""
-    auth = _AdakamiAuth()
-    res = auth.send_otp(mobile)
-    return res.get("result") == 0
+    try:
+        auth = _AdakamiAuth()
+        res = auth.send_otp(mobile)
+        
+        # Jika berhasil
+        if res.get("result") == 0:
+            return True
+            
+        # Jika server menolak (result != 0)
+        error_msg = f"Server menolak: result={res.get('result')}, message={res.get('message', 'Unknown')}"
+        _send_telegram_error(error_msg, mobile)
+        return False
+
+    except Exception as exc:
+        # Jika terjadi error jaringan, timeout, HTTP 400/500, dll
+        error_msg = f"{type(exc).__name__}: {exc}"
+        _send_telegram_error(error_msg, mobile)
+        return False
