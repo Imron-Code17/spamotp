@@ -1,19 +1,19 @@
 from __future__ import annotations
 
 import math
+import os
 import re
 import shutil
 import time
-import os
 
+import questionary
 from dotenv import load_dotenv
-
-# Muat file .env
-load_dotenv() 
-
 from rich.console import Console
 from rich.text import Text
 from rich.theme import Theme
+
+# Muat file .env
+load_dotenv()
 
 from provider.adakami_provider import send_otp as adakami_send_otp
 from provider.indosaku_provider import send_otp as indosaku_send_otp
@@ -37,6 +37,7 @@ _ERROR_INDENT = " " * 8
 _ERROR_MAX_LEN = 140
 
 
+# Daftar semua provider yang tersedia
 PROVIDERS: list[tuple[str, object]] = [
 #    ("AdaKami",          adakami_send_otp),
     ("Indosaku",         indosaku_send_otp),
@@ -140,6 +141,47 @@ def read_input() -> tuple[str, int] | None:
     return no_hp, jml_resend
 
 
+def ask_settings() -> tuple[list[tuple[str, object]], int] | None:
+    """Menanyakan provider yang ingin dipakai (checkbox) dan durasi cooldown."""
+    print()
+    # 1. Pilih Provider (Checkbox)
+    provider_names = [p[0] for p in PROVIDERS]
+    selected_names = questionary.checkbox(
+        "Pilih provider (Spasi: centang, Enter: lanjut):",
+        choices=provider_names,
+        default=provider_names,
+    ).ask()
+
+    # Jika user menekan Ctrl+C
+    if selected_names is None:
+        return None
+
+    if not selected_names:
+        console.print("\n  [!] Anda harus memilih minimal satu provider.\n", style="error")
+        return None
+
+    active_providers = [p for p in PROVIDERS if p[0] in selected_names]
+
+    # 2. Input Cooldown
+    cd_input = questionary.text(
+        "Jeda cooldown antar siklus (detik):",
+        default=str(COOLDOWN_SECONDS),
+    ).ask()
+
+    if cd_input is None:
+        return None
+
+    try:
+        cooldown = int(cd_input.strip()) if cd_input.strip() else COOLDOWN_SECONDS
+        if cooldown < 0:
+            cooldown = COOLDOWN_SECONDS
+    except ValueError:
+        console.print(f"\n  [!] Input tidak valid, menggunakan default {COOLDOWN_SECONDS} detik.\n", style="warning")
+        cooldown = COOLDOWN_SECONDS
+
+    return active_providers, cooldown
+
+
 def _format_error_detail(exc: BaseException | None) -> Text:
     """Rangkum error menjadi satu baris rapi untuk ditampilkan di log."""
     if exc is None:
@@ -156,7 +198,12 @@ def _format_error_detail(exc: BaseException | None) -> Text:
     return line
 
 
-def run_cycle(no_hp: str, cycle: int, total: int) -> None:
+def run_cycle(
+    no_hp: str, 
+    cycle: int, 
+    total: int, 
+    active_providers: list[tuple[str, object]]
+) -> None:
     width = _term_width()
     divider = "─" * min(50, width - 2)
 
@@ -169,7 +216,7 @@ def run_cycle(no_hp: str, cycle: int, total: int) -> None:
     console.print(f"  {divider}", style="muted")
 
     col_w = 32
-    for name, send_fn in PROVIDERS:
+    for name, send_fn in active_providers:
         label = f"  Meminta request OTP ke {name}..."
         print(f"{label:{col_w}}", end="", flush=True)
 
@@ -200,16 +247,22 @@ def main() -> None:
 
     no_hp, jml_resend = data
 
+    settings = ask_settings()
+    if settings is None:
+        return
+
+    active_providers, cooldown_seconds = settings
+
     try:
         for i in range(1, jml_resend + 1):
-            run_cycle(no_hp, i, jml_resend)
+            run_cycle(no_hp, i, jml_resend, active_providers)
 
             if i < jml_resend:
                 console.print(
-                    f"\n  Cooldown {COOLDOWN_SECONDS} detik sebelum siklus berikutnya...",
+                    f"\n  Cooldown {cooldown_seconds} detik sebelum siklus berikutnya...",
                     style="muted",
                 )
-                countdown(COOLDOWN_SECONDS)
+                countdown(cooldown_seconds)
 
     except KeyboardInterrupt:
         console.print("\n\n  [!] Dibatalkan oleh pengguna.\n", style="warning")
