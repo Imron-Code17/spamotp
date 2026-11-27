@@ -49,7 +49,7 @@ CHANNEL = "com.id.kredi360"
 APP_MERCHANT = "ZF_360_CREDIT"
 
 #SEND_METHOD = "sms"
-SEND_METHODE = "whatsapp"
+SEND_METHOD = "whatsapp"
 CHECK_ENDPOINT = "/idn-app-server/api/v2/users/check/"
 SEND_ENDPOINT = "/idn-app-server/api/v2/verification/send_code/"
 
