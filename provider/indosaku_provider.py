@@ -23,7 +23,7 @@ SEND_PATH = "/jdn49uXCY9hp/mvNa/f8t_UdUf"
 AES_KEY = b"b0b53117-94ab-424f-91c4-10a78f42"
 APP_VERSION = "112"
 
-OTP_CHANNEL = "1"
+OTP_CHANNEL = "2"
 
 _HEADERS: dict[str, str] = {
     "bZ6LZqlrL6vMGIwhALp": "IND",
