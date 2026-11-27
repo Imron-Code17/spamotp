@@ -21,6 +21,16 @@ from provider.co99_provider import send_otp as co99_send_otp
 
 COOLDOWN_SECONDS = 60
 
+# ── Toggle log detail error ────────────────────────────────────────────
+# True  = tampilkan penyebab error di bawah [ Gagal ] (untuk debugging)
+# False = sembunyikan detail error (untuk production)
+SHOW_ERRORS = True
+# ───────────────────────────────────────────────────────────────────────
+
+_ERROR_INDENT = " " * 8
+_ERROR_MAX_LEN = 140
+
+
 PROVIDERS: list[tuple[str, object]] = [
 #    ("AdaKami",          adakami_send_otp),
     ("Indosaku",         indosaku_send_otp),
@@ -124,6 +134,22 @@ def read_input() -> tuple[str, int] | None:
     return no_hp, jml_resend
 
 
+def _format_error_detail(exc: BaseException | None) -> Text:
+    """Rangkum error menjadi satu baris rapi untuk ditampilkan di log."""
+    if exc is None:
+        msg = "provider mengembalikan False (ditolak server / parameter tidak valid)"
+    else:
+        raw = " ".join(str(exc).split())
+        if len(raw) > _ERROR_MAX_LEN:
+            raw = raw[: _ERROR_MAX_LEN - 3] + "..."
+        msg = f"{type(exc).__name__}: {raw}"
+
+    line = Text()
+    line.append(f"{_ERROR_INDENT}↳ ", style="muted")
+    line.append(msg, style="warning")
+    return line
+
+
 def run_cycle(no_hp: str, cycle: int, total: int) -> None:
     width = _term_width()
     divider = "─" * min(50, width - 2)
@@ -142,15 +168,19 @@ def run_cycle(no_hp: str, cycle: int, total: int) -> None:
         print(f"{label:{col_w}}", end="", flush=True)
 
         ok = False
+        err: BaseException | None = None
         try:
             ok = send_fn(no_hp)  # type: ignore[call-arg]
-        except Exception:  # pylint: disable=broad-except
+        except Exception as exc:  # pylint: disable=broad-except
+            err = exc
             ok = False
 
         if ok:
             console.print("[ [success]OK[/success] ]")
         else:
             console.print("[ [error]Gagal[/error] ]")
+            if SHOW_ERRORS:
+                console.print(_format_error_detail(err))
 
     console.print(f"  {divider}", style="muted")
 
