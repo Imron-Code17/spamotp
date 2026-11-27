@@ -43,7 +43,7 @@ PROVIDERS: list[tuple[str, object]] = [
     ("Indosaku",         indosaku_send_otp),
     ("KrediOne",         kredione_send_otp),
     ("RupiahCepat",      rc_send_otp),
-#    ("RupiahCepat SMS",  rc_send_sms_otp),
+    ("RupiahCepat SMS",  rc_send_sms_otp),
 #    ("Jenius",           jenius_send_otp),
     #("KreditNavigator",  kreditnavigator_send_otp),
     ("99Co",              co99_send_otp),
