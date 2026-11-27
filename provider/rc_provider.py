@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import json
 import os
 import time
@@ -48,24 +49,31 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
     token = os.getenv("TG_BOT_TOKEN")
     chat_id = os.getenv("TG_CHAT_ID")
     
-    # Jika env tidak diset, langsung return (gagal diam-diam agar terminal bersih)
+    # Jika env tidak diset, langsung return
     if not token or not chat_id:
+        print("\n[TG ERROR] Token atau Chat ID kosong di environment!")
         return
 
+    # Gunakan HTML dan escape karakter khusus agar aman dari error parsing Telegram
+    safe_mobile = html.escape(mobile)
+    safe_error = html.escape(error_msg)
+    
     text = (
-        f"🚨 *RupiahCepat OTP Error*\n\n"
-        f"👤 *Target*: `{mobile}`\n"
-        f"⚠️ *Error*: `{error_msg}`"
+        f"🚨 <b>RupiahCepat OTP Error</b>\n\n"
+        f"👤 <b>Target</b>: <code>{safe_mobile}</code>\n"
+        f"⚠️ <b>Error</b>: <pre>{safe_error}</pre>"
     )
     
     url = f"https://api.telegram.org/bot{token}/sendMessage"
-    payload = {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
+    payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
     
     try:
-        # Timeout pendek agar tidak memblokir proses utama jika Telegram lambat
-        requests.post(url, json=payload, timeout=5)
-    except Exception:
-        pass  # Abaikan jika pengiriman ke Telegram gagal
+        # Timeout pendek agar tidak memblokir proses utama
+        res = requests.post(url, json=payload, timeout=5)
+        if res.status_code != 200:
+            print(f"\n[TG GAGAL] Telegram menolak pesan: {res.text}")
+    except Exception as e:
+        print(f"\n[TG EXCEPTION] Gagal koneksi ke Telegram: {e}")
 
 
 def _new_uuid() -> str:
