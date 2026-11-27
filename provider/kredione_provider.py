@@ -48,7 +48,7 @@ AES_KEY = "5KF4efouyBWmx643Hps1uw=="
 CHANNEL = "com.id.kredi360"
 APP_MERCHANT = "ZF_360_CREDIT"
 
-SEND_METHOD = "whatsapp"
+SEND_METHOD = "sms"
 CHECK_ENDPOINT = "/idn-app-server/api/v2/users/check/"
 SEND_ENDPOINT = "/idn-app-server/api/v2/verification/send_code/"
 
