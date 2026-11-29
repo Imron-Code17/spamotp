@@ -7,7 +7,6 @@ import re
 import subprocess
 import uuid
 import warnings
-from typing import Any
 
 import requests
 
@@ -25,7 +24,6 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
     chat_id = os.getenv("TG_CHAT_ID")
     
     if not token or not chat_id:
-        print("\n  [TG ERROR] Token atau Chat ID kosong di .env!")
         return
 
     if len(error_msg) > 3000:
@@ -61,26 +59,39 @@ def send_otp(mobile: str) -> bool:
     """Kirim OTP ke *mobile* via DuniaGames menggunakan cURL native."""
     try:
         phone_plus, phone_62 = _format_phones(mobile)
+        # Kita pakai UUID statis dulu untuk ngetes, kalau berhasil baru kita acak
         device_id = str(uuid.uuid4())
         
-        payload = json.dumps({
-            "phoneNumber": phone_plus,
-            "userName": phone_62
-        })
+        # PENTING: Buat string JSON PADAT tanpa spasi (persis seperti --data-raw manual)
+        payload_str = f'{{"phoneNumber":"{phone_plus}","userName":"{phone_62}"}}'
 
-        # Membangun perintah cURL persis seperti yang kamu tes manual
+        # Membangun perintah cURL
         curl_cmd = [
-            "curl", "-s", "-X", "POST", f"{BASE}{SEND_PATH}",
+            "curl", "-sS", "-X", "POST", f"{BASE}{SEND_PATH}",
             "-H", "Content-Type: application/json",
             "-H", "Origin: https://duniagames.co.id",
             "-H", "Referer: https://duniagames.co.id/",
             "-H", f"x-device: {device_id}",
-            "--data-raw", payload
+            "--data-raw", payload_str
         ]
 
-        # Jalankan cURL di background
+        # Tampilkan perintah asli yang dieksekusi ke terminal
+        print(f"\n  \033[1;90m[EXEC] {' '.join(curl_cmd)}\033[0m")
+
+        # Jalankan cURL
         result = subprocess.run(curl_cmd, capture_output=True, text=True, timeout=15)
-        res_text = result.stdout
+        
+        res_text = result.stdout.strip()
+        err_text = result.stderr.strip()
+        
+        # Tampilkan output mentah server ke terminal
+        print(f"  \033[1;90m[RAW OUTPUT]: {res_text[:200]}\033[0m")
+        if err_text:
+            print(f"  \033[1;91m[CURL ERROR]: {err_text}\033[0m")
+
+        if not res_text:
+            _send_telegram_error("Respons kosong dari server (Cek koneksi Instabox).", mobile)
+            return False
 
         # Coba parsing JSON
         try:
@@ -88,7 +99,6 @@ def send_otp(mobile: str) -> bool:
             code = res.get("code")
             msg = str(res.get("message", "")).lower()
             
-            # Cek sukses (code 0 / message success)
             if code == 0 or "success" in msg:
                 print("\n  \033[1;92m[DEBUG] DuniaGames: OTP Berhasil Dikirim!\033[0m")
                 return True
@@ -96,13 +106,14 @@ def send_otp(mobile: str) -> bool:
             error_msg = f"Server menolak: {res.get('message', res_text[:100])}"
             
         except ValueError:
-            # Jika cURL masih diblokir (misal karena IP Instabox diblokir total)
             error_msg = f"Bukan JSON (Diblokir WAF): {res_text[:150]}"
-            print(f"\n  \033[1;91m[DEBUG] Respon Bukan JSON: {res_text[:100]}...\033[0m")
 
         _send_telegram_error(error_msg, mobile)
         return False
 
+    except subprocess.TimeoutExpired:
+        _send_telegram_error("cURL Timeout: Server tidak merespons dalam 15 detik.", mobile)
+        return False
     except Exception as exc:
         error_msg = f"{type(exc).__name__}: {exc}"
         _send_telegram_error(error_msg, mobile)
