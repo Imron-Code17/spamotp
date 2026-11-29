@@ -30,7 +30,7 @@ COOLDOWN_SECONDS = 60
 # ── Toggle log detail error ────────────────────────────────────────────
 # True  = tampilkan penyebab error di bawah [ Gagal ] (untuk debugging)
 # False = sembunyikan detail error (untuk production)
-SHOW_ERRORS = False
+SHOW_ERRORS = True
 # ───────────────────────────────────────────────────────────────────────
 
 _ERROR_INDENT = " " * 8
