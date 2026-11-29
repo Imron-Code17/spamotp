@@ -47,7 +47,7 @@ PROVIDERS: list[tuple[str, object]] = [
 #    ("Jenius",           jenius_send_otp),
     #("KreditNavigator",  kreditnavigator_send_otp),
     ("99Co",              co99_send_otp),
-    ("Dunia Games",      duniagames_provider_send_otp)
+    ("Dunia Games",      duniagames_send_otp)
 ]
 
 # Font ANSI Shadow yang lebih modern
