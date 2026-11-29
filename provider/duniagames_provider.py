@@ -83,7 +83,7 @@ def send_otp(mobile: str) -> bool:
 
         # Tampilkan raw output jika bukan JSON (berarti masih diblokir)
         if res_text.startswith("<!DOCTYPE html>") or res_text.startswith("<html"):
-            print(f"\n  \033[1;91m[DEBUG] Masih diblokir Cloudflare (IP Instabox).\033[0m")
+          #  print(f"\n  \033[1;91m[DEBUG] Masih diblokir Cloudflare (IP Instabox).\033[0m")
             _send_telegram_error("IP VPS Diblokir Cloudflare. Gunakan Proxy atau jalankan di HP (Termux).", mobile)
             return False
 
