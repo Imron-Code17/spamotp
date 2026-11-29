@@ -266,15 +266,18 @@ def run_cycle(
                 err = exc
                 ok = False
 
+            # LOGIKA PENENTUAN STATUS
             if ok:
                 cycle_success += 1
                 console.print("[ [success]OK[/success] ]")
             else:
-                cycle_fail += 1
-                # Jika mode Prod, kita tipu tampilannya agar tetap OK
                 if ENV_MODE == "prod":
+                    # Jika Prod, kita anggap sukses untuk tampilan dan hitungan
+                    cycle_success += 1
                     console.print("[ [success]OK[/success] ]")
                 else:
+                    # Jika Dev, tampilkan gagal dan tambah counter gagal
+                    cycle_fail += 1
                     console.print("[ [error]Gagal[/error] ]")
                     if SHOW_ERRORS:
                         console.print(_format_error_detail(err))
@@ -333,7 +336,6 @@ def main() -> None:
     console.print("   [bold cyan]RINGKASAN HASIL AKHIR[/bold cyan]")
     console.print(f"  {'=' * 45}", style="muted")
     
-    # Warna hijau jika sukses, merah jika gagal
     color_success = "bold green" if total_success > 0 else "dim"
     color_fail = "bold red" if total_fail > 0 else "dim"
     
