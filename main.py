@@ -28,7 +28,7 @@ from provider.duniagames_provider import send_otp as duniagames_send_otp
 COOLDOWN_SECONDS = 60
 
 # ── Toggle log detail error ────────────────────────────────────────────
-SHOW_ERRORS = True
+SHOW_ERRORS = False
 ENV_MODE = "dev" # "prod" atau "dev"
 # ───────────────────────────────────────────────────────────────────────
 
