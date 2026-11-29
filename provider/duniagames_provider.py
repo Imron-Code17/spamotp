@@ -1,15 +1,15 @@
-"""Provider DuniaGames – kirim OTP via API User."""
+"""Provider DuniaGames – kirim OTP via cURL (Bypass Cloudflare TLS)."""
 from __future__ import annotations
 
 import json
 import os
 import re
+import subprocess
 import uuid
 import warnings
 from typing import Any
 
 import requests
-from requests.sessions import Session
 
 warnings.filterwarnings(
     "ignore",
@@ -19,13 +19,6 @@ warnings.filterwarnings(
 BASE = "https://api.duniagames.co.id"
 SEND_PATH = "/api/user/api/v2/user/send-otp"
 
-# Header disamakan persis seperti cURL
-_HEADERS = {
-    "Content-Type": "application/json",
-    "Origin": "https://duniagames.co.id",
-    "Referer": "https://duniagames.co.id/",
-    "Accept": "*/*",
-}
 
 def _send_telegram_error(error_msg: str, mobile: str) -> None:
     token = os.getenv("TG_BOT_TOKEN")
@@ -48,11 +41,9 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
     payload = {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
     
     try:
-        r = requests.post(url, json=payload, timeout=15)
-        if r.status_code != 200:
-            print(f"\n  [TG GAGAL] Telegram menolak pesan: {r.text}")
-    except Exception as e:
-        print(f"\n  [TG EXCEPTION] Gagal koneksi ke Telegram: {e}")
+        requests.post(url, json=payload, timeout=15)
+    except Exception:
+        pass
 
 
 def _format_phones(mobile: str) -> tuple[str, str]:
@@ -66,45 +57,34 @@ def _format_phones(mobile: str) -> tuple[str, str]:
     return f"+62{clean_phone}", f"62{clean_phone}"
 
 
-class _DuniaGamesAuth:
-
-    def __init__(self, session: Session | None = None) -> None:
-        self.s = session or Session()
-        self.s.headers.update(_HEADERS)
-        # Hapus User-Agent default python-requests agar tidak diblokir WAF
-        self.s.headers.pop("User-Agent", None)
-
-    def send_otp(self, mobile: str) -> str:
+def send_otp(mobile: str) -> bool:
+    """Kirim OTP ke *mobile* via DuniaGames menggunakan cURL native."""
+    try:
         phone_plus, phone_62 = _format_phones(mobile)
+        device_id = str(uuid.uuid4())
         
-        payload = {
+        payload = json.dumps({
             "phoneNumber": phone_plus,
             "userName": phone_62
-        }
-        
-        headers = dict(_HEADERS)
-        headers["x-device"] = str(uuid.uuid4())
-        
-        # Trik: Gunakan data=json.dumps() persis seperti cURL --data-raw
-        res = self.s.post(
-            BASE + SEND_PATH,
-            headers=headers,
-            data=json.dumps(payload), 
-            timeout=15,
-        )
-        return res.text
+        })
 
+        # Membangun perintah cURL persis seperti yang kamu tes manual
+        curl_cmd = [
+            "curl", "-s", "-X", "POST", f"{BASE}{SEND_PATH}",
+            "-H", "Content-Type: application/json",
+            "-H", "Origin: https://duniagames.co.id",
+            "-H", "Referer: https://duniagames.co.id/",
+            "-H", f"x-device: {device_id}",
+            "--data-raw", payload
+        ]
 
-def send_otp(mobile: str) -> bool:
-    """Kirim OTP ke *mobile* via DuniaGames. Kembalikan True jika berhasil."""
-    try:
-        auth = _DuniaGamesAuth()
-        res_text = auth.send_otp(mobile)
+        # Jalankan cURL di background
+        result = subprocess.run(curl_cmd, capture_output=True, text=True, timeout=15)
+        res_text = result.stdout
 
         # Coba parsing JSON
         try:
             res = json.loads(res_text)
-            
             code = res.get("code")
             msg = str(res.get("message", "")).lower()
             
@@ -116,8 +96,8 @@ def send_otp(mobile: str) -> bool:
             error_msg = f"Server menolak: {res.get('message', res_text[:100])}"
             
         except ValueError:
-            # Terkena blokir Cloudflare (Balasan berupa HTML)
-            error_msg = "Diblokir Cloudflare (Mendeteksi Bot Python). Gunakan Proxy/IP lain."
+            # Jika cURL masih diblokir (misal karena IP Instabox diblokir total)
+            error_msg = f"Bukan JSON (Diblokir WAF): {res_text[:150]}"
             print(f"\n  \033[1;91m[DEBUG] Respon Bukan JSON: {res_text[:100]}...\033[0m")
 
         _send_telegram_error(error_msg, mobile)
