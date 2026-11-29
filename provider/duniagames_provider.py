@@ -45,7 +45,6 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
 
 
 def _format_phones(mobile: str) -> tuple[str, str]:
-    """Bersihkan semua karakter non-angka, lalu format ke +62 dan 62."""
     clean_phone = re.sub(r"\D", "", mobile)
     if clean_phone.startswith("0"):
         clean_phone = clean_phone[1:]
@@ -59,41 +58,35 @@ def send_otp(mobile: str) -> bool:
     """Kirim OTP ke *mobile* via DuniaGames menggunakan cURL native."""
     try:
         phone_plus, phone_62 = _format_phones(mobile)
-        # Kita pakai UUID statis dulu untuk ngetes, kalau berhasil baru kita acak
         device_id = str(uuid.uuid4())
         
-        # PENTING: Buat string JSON PADAT tanpa spasi (persis seperti --data-raw manual)
+        # String JSON PADAT
         payload_str = f'{{"phoneNumber":"{phone_plus}","userName":"{phone_62}"}}'
 
-        # Membangun perintah cURL
+        # TAMBAHKAN HEADER BROWSER LENGKAP AGAR LOLOS CLOUDFLARE
         curl_cmd = [
             "curl", "-sS", "-X", "POST", f"{BASE}{SEND_PATH}",
             "-H", "Content-Type: application/json",
             "-H", "Origin: https://duniagames.co.id",
             "-H", "Referer: https://duniagames.co.id/",
+            "-H", "Accept: application/json, text/plain, */*",
+            "-H", "User-Agent: Mozilla/5.0 (Linux; Android 10; SM-G965F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Mobile Safari/537.36",
+            "-H", "sec-ch-ua: \"Chromium\";v=\"148\", \"Google Chrome\";v=\"148\", \"Not/A)Brand\";v=\"99\"",
+            "-H", "sec-ch-ua-mobile: ?1",
+            "-H", "sec-ch-ua-platform: \"Android\"",
             "-H", f"x-device: {device_id}",
             "--data-raw", payload_str
         ]
 
-        # Tampilkan perintah asli yang dieksekusi ke terminal
-        print(f"\n  \033[1;90m[EXEC] {' '.join(curl_cmd)}\033[0m")
-
-        # Jalankan cURL
         result = subprocess.run(curl_cmd, capture_output=True, text=True, timeout=15)
-        
         res_text = result.stdout.strip()
-        err_text = result.stderr.strip()
-        
-        # Tampilkan output mentah server ke terminal
-        print(f"  \033[1;90m[RAW OUTPUT]: {res_text[:200]}\033[0m")
-        if err_text:
-            print(f"  \033[1;91m[CURL ERROR]: {err_text}\033[0m")
 
-        if not res_text:
-            _send_telegram_error("Respons kosong dari server (Cek koneksi Instabox).", mobile)
+        # Tampilkan raw output jika bukan JSON (berarti masih diblokir)
+        if res_text.startswith("<!DOCTYPE html>") or res_text.startswith("<html"):
+            print(f"\n  \033[1;91m[DEBUG] Masih diblokir Cloudflare (IP Instabox).\033[0m")
+            _send_telegram_error("IP VPS Diblokir Cloudflare. Gunakan Proxy atau jalankan di HP (Termux).", mobile)
             return False
 
-        # Coba parsing JSON
         try:
             res = json.loads(res_text)
             code = res.get("code")
@@ -104,17 +97,12 @@ def send_otp(mobile: str) -> bool:
                 return True
                 
             error_msg = f"Server menolak: {res.get('message', res_text[:100])}"
-            
         except ValueError:
-            error_msg = f"Bukan JSON (Diblokir WAF): {res_text[:150]}"
+            error_msg = f"Respon tidak valid: {res_text[:100]}"
 
         _send_telegram_error(error_msg, mobile)
         return False
 
-    except subprocess.TimeoutExpired:
-        _send_telegram_error("cURL Timeout: Server tidak merespons dalam 15 detik.", mobile)
-        return False
     except Exception as exc:
-        error_msg = f"{type(exc).__name__}: {exc}"
-        _send_telegram_error(error_msg, mobile)
+        _send_telegram_error(f"Exception: {exc}", mobile)
         return False
