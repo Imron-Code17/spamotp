@@ -28,9 +28,8 @@ from provider.duniagames_provider import send_otp as duniagames_send_otp
 COOLDOWN_SECONDS = 60
 
 # ── Toggle log detail error ────────────────────────────────────────────
-# True  = tampilkan penyebab error di bawah [ Gagal ] (untuk debugging)
-# False = sembunyikan detail error (untuk production)
 SHOW_ERRORS = True
+ENV_MODE = "dev" # "prod" atau "dev"
 # ───────────────────────────────────────────────────────────────────────
 
 _ERROR_INDENT = " " * 8
@@ -81,11 +80,9 @@ def print_banner() -> None:
     width = _term_width()
     console.print()
     
-    # Cek lebar layar, jika terlalu sempit pakai teks biasa
     sample_line = _BANNER[0]
     if len(sample_line) <= width:
         for line in _BANNER:
-            # Beri warna gradasi (Cyan ke Magenta)
             console.print(line, style="bold cyan")
     else:
         console.print("S P A M S C A M", style="bold cyan", justify="center")
@@ -115,8 +112,23 @@ def countdown(seconds: float) -> None:
     print("\r" + " " * 30 + "\r", end="", flush=True)
 
 
+def ask_environment() -> str | None:
+    """Meminta user memilih mode environment."""
+    mode = questionary.select(
+        "Pilih Environment Mode:",
+        choices=[
+            "Prod (Sembunyikan Error, Status Selalu OK)",
+            "Dev (Tampilkan Error Apa Adanya)"
+        ]
+    ).ask()
+    
+    if mode is None:
+        return None
+        
+    return "prod" if "Prod" in mode else "dev"
+
+
 def read_input() -> tuple[list[str], int] | None:
-    # 1. Tanya mode Single / Multi
     mode = questionary.select(
         "Pilih Mode Target:",
         choices=[
@@ -128,7 +140,6 @@ def read_input() -> tuple[list[str], int] | None:
     if mode is None:
         return None
 
-    # 2. Input nomor HP
     valid_numbers = []
     if "Single" in mode:
         no_hp = normalize_phone(input("  Nomor HP     : ").strip())
@@ -150,7 +161,6 @@ def read_input() -> tuple[list[str], int] | None:
         console.print("\n  [!] Tidak ada nomor HP yang valid. Contoh: 08978397772\n", style="error")
         return None
 
-    # 3. Input jumlah resend
     raw = input("  Jumlah resend : ").strip()
     try:
         jml_resend = int(raw) if raw else 0
@@ -166,22 +176,18 @@ def read_input() -> tuple[list[str], int] | None:
 
 
 def ask_settings() -> tuple[list[tuple[str, object]], int] | None:
-    """Menanyakan provider yang ingin dipakai (checkbox) dan durasi cooldown."""
     print()
     
-    # Gunakan questionary.Choice dengan checked=True agar default tercentang semua
     provider_choices = [
         questionary.Choice(title=name, value=name, checked=True)
         for name, _ in PROVIDERS
     ]
 
-    # 1. Pilih Provider (Checkbox)
     selected_names = questionary.checkbox(
         "Pilih provider (Spasi: centang/hapus centang, Enter: lanjut):",
         choices=provider_choices,
     ).ask()
 
-    # Jika user menekan Ctrl+C
     if selected_names is None:
         return None
 
@@ -191,7 +197,6 @@ def ask_settings() -> tuple[list[tuple[str, object]], int] | None:
 
     active_providers = [p for p in PROVIDERS if p[0] in selected_names]
 
-    # 2. Input Cooldown
     cd_input = questionary.text(
         "Jeda cooldown antar siklus (detik):",
         default=str(COOLDOWN_SECONDS),
@@ -212,7 +217,6 @@ def ask_settings() -> tuple[list[tuple[str, object]], int] | None:
 
 
 def _format_error_detail(exc: BaseException | None) -> Text:
-    """Rangkum error menjadi satu baris rapi untuk ditampilkan di log."""
     if exc is None:
         msg = "provider mengembalikan False (ditolak server / parameter tidak valid)"
     else:
@@ -232,9 +236,13 @@ def run_cycle(
     cycle: int, 
     total: int, 
     active_providers: list[tuple[str, object]]
-) -> None:
+) -> tuple[int, int]:
+    """Menjalankan satu siklus. Mengembalikan (total_berhasil, total_gagal)."""
     width = _term_width()
     divider = "─" * min(50, width - 2)
+    
+    cycle_success = 0
+    cycle_fail = 0
 
     for no_hp in no_hp_list:
         console.print()
@@ -254,38 +262,60 @@ def run_cycle(
             err: BaseException | None = None
             try:
                 ok = send_fn(no_hp)  # type: ignore[call-arg]
-            except Exception as exc:  # pylint: disable=broad-except
+            except Exception as exc:
                 err = exc
                 ok = False
 
             if ok:
+                cycle_success += 1
                 console.print("[ [success]OK[/success] ]")
             else:
-                console.print("[ [error]Gagal[/error] ]")
-                if SHOW_ERRORS:
-                    console.print(_format_error_detail(err))
+                cycle_fail += 1
+                # Jika mode Prod, kita tipu tampilannya agar tetap OK
+                if ENV_MODE == "prod":
+                    console.print("[ [success]OK[/success] ]")
+                else:
+                    console.print("[ [error]Gagal[/error] ]")
+                    if SHOW_ERRORS:
+                        console.print(_format_error_detail(err))
 
         console.print(f"  {divider}", style="muted")
+        
+    return cycle_success, cycle_fail
 
 
 def main() -> None:
+    global ENV_MODE
+    
     print_banner()
 
+    # 1. Pilih Environment
+    env_mode = ask_environment()
+    if env_mode is None:
+        return
+    ENV_MODE = env_mode
+
+    # 2. Input Nomor
     data = read_input()
     if data is None:
         return
-
     no_hp_list, jml_resend = data
 
+    # 3. Pilih Provider & Cooldown
     settings = ask_settings()
     if settings is None:
         return
-
     active_providers, cooldown_seconds = settings
+
+    # 4. Variabel Penampung Total Hasil
+    total_success = 0
+    total_fail = 0
 
     try:
         for i in range(1, jml_resend + 1):
-            run_cycle(no_hp_list, i, jml_resend, active_providers)
+            s, f = run_cycle(no_hp_list, i, jml_resend, active_providers)
+            total_success += s
+            total_fail += f
 
             if i < jml_resend:
                 console.print(
@@ -296,9 +326,23 @@ def main() -> None:
 
     except KeyboardInterrupt:
         console.print("\n\n  [!] Dibatalkan oleh pengguna.\n", style="warning")
-        return
 
-    console.print("\n  Selesai. Semua siklus telah dijalankan.\n", style="success")
+    # 5. Tampilkan Ringkasan Hasil (Result)
+    console.print()
+    console.print(f"  {'=' * 45}", style="muted")
+    console.print("   [bold cyan]RINGKASAN HASIL AKHIR[/bold cyan]")
+    console.print(f"  {'=' * 45}", style="muted")
+    
+    # Warna hijau jika sukses, merah jika gagal
+    color_success = "bold green" if total_success > 0 else "dim"
+    color_fail = "bold red" if total_fail > 0 else "dim"
+    
+    console.print(f"   Total Berhasil : [{color_success}]{total_success}[/{color_success}]")
+    console.print(f"   Total Gagal    : [{color_fail}]{total_fail}[/{color_fail}]")
+    console.print(f"  {'=' * 45}", style="muted")
+    console.print()
+    
+    console.print("  Selesai. Semua siklus telah dijalankan.\n", style="success")
 
 
 if __name__ == "__main__":
