@@ -33,14 +33,17 @@ _HEADERS: dict[str, str] = {
 
 
 def _send_telegram_error(error_msg: str, mobile: str) -> None:
-    """Kirim detail error ke Telegram secara background (tidak masuk terminal)."""
+    """Kirim detail error ke Telegram secara background."""
     token = os.getenv("TG_BOT_TOKEN")
     chat_id = os.getenv("TG_CHAT_ID")
     
-    # Jika env tidak diset, langsung return
     if not token or not chat_id:
         print("\n  [TG ERROR] Token atau Chat ID kosong di .env!")
         return
+
+    # POTONG PESAN JIKA TERLALU PANJANG (Maksimal 3000 karakter agar aman)
+    if len(error_msg) > 3000:
+        error_msg = error_msg[:3000] + "\n... (Pesan dipotong karena terlalu panjang)"
 
     text = (
         f"🚨 *DuniaGames OTP Error*\n\n"
@@ -52,7 +55,6 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
     payload = {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
     
     try:
-        # Naikkan timeout ke 15 detik agar tidak mudah timeout di Instabox
         r = requests.post(url, json=payload, timeout=15)
         if r.status_code != 200:
             print(f"\n  [TG GAGAL] Telegram menolak pesan: {r.text}")
@@ -61,7 +63,6 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
 
 
 def _format_phones(mobile: str) -> tuple[str, str]:
-    """Kembalikan format (+62..., 62...) dari nomor 08..."""
     phone = mobile.strip()
     if phone.startswith("0"):
         clean_phone = phone[1:]
@@ -72,9 +73,7 @@ def _format_phones(mobile: str) -> tuple[str, str]:
     else:
         clean_phone = phone
         
-    phone_plus = f"+62{clean_phone}"
-    phone_62 = f"62{clean_phone}"
-    return phone_plus, phone_62
+    return f"+62{clean_phone}", f"62{clean_phone}"
 
 
 class _DuniaGamesAuth:
@@ -83,7 +82,8 @@ class _DuniaGamesAuth:
         self.s = session or Session()
         self.s.headers.update(_HEADERS)
 
-    def send_otp(self, mobile: str) -> dict[str, Any]:
+    def send_otp(self, mobile: str) -> str:
+        """Kembalikan string respons (bisa JSON atau HTML)."""
         phone_plus, phone_62 = _format_phones(mobile)
         
         payload = {
@@ -92,7 +92,6 @@ class _DuniaGamesAuth:
         }
         
         headers = dict(_HEADERS)
-        # Generate UUID acak untuk x-device
         headers["x-device"] = str(uuid.uuid4())
 
         res = self.s.post(
@@ -101,36 +100,43 @@ class _DuniaGamesAuth:
             json=payload,
             timeout=15,
         )
-        try:
-            body: dict[str, Any] = res.json()
-        except ValueError as exc:
-            raise RuntimeError(f"respons tidak valid: {res.text}") from exc
-        return body
+        # Kembalikan teks mentah (bisa JSON atau HTML)
+        return res.text
 
 
 def send_otp(mobile: str) -> bool:
     """Kirim OTP ke *mobile* via DuniaGames. Kembalikan True jika berhasil."""
     try:
         auth = _DuniaGamesAuth()
-        res = auth.send_otp(mobile)
+        res_text = auth.send_otp(mobile)
 
-        # [DEBUG TERMINAL] Cetak respons asli dari server DuniaGames
-        print(f"\n  \033[1;93m[DEBUG] Respon DuniaGames: {res}\033[0m")
+        # Ambil potongan respons untuk log terminal agar tidak membanjiri layar
+        snippet = res_text.replace("\n", " ")[:150]
+        print(f"\n  \033[1;93m[DEBUG] Respon DuniaGames: {snippet}...\033[0m")
 
-        # Cek indikator sukses (DuniaGames sering pakai code 200 atau 0)
-        code = res.get("code")
-        msg = str(res.get("message", "")).lower()
-        
-        if code in (0, 200) or res.get("success") is True or "success" in msg or "berhasil" in msg:
-            return True
+        # Coba parsing sebagai JSON
+        try:
+            import json
+            res = json.loads(res_text)
             
-        # Jika tidak masuk kriteria sukses
-        error_msg = f"Gagal: {res}"
+            code = res.get("code")
+            msg = str(res.get("message", "")).lower()
+            
+            # Cek indikator sukses
+            if code in (0, 200) or res.get("success") is True or "success" in msg or "berhasil" in msg:
+                return True
+                
+            # Gagal tapi format JSON
+            error_msg = f"Gagal: {res}"
+            
+        except ValueError:
+            # Gagal parse JSON (kemungkinan server membalas HTML/Cloudflare)
+            error_msg = f"Bukan JSON (Mungkin diblokir WAF): {res_text[:200]}"
+
         _send_telegram_error(error_msg, mobile)
         return False
 
     except Exception as exc:
-        # Jika terjadi error jaringan (timeout, koneksi mati, dsb)
         error_msg = f"{type(exc).__name__}: {exc}"
         _send_telegram_error(error_msg, mobile)
         return False
