@@ -23,7 +23,7 @@ from provider.rc_provider_sms import send_otp as rc_send_sms_otp
 from provider.kreditnavigator_provider import send_otp as kreditnavigator_send_otp
 from provider.jenius_provider import send_otp as jenius_send_otp
 from provider.co99_provider import send_otp as co99_send_otp
-
+from provider.duniagames_provider import send_otp as duniagames_provider_send_otp
 
 COOLDOWN_SECONDS = 60
 
@@ -43,10 +43,11 @@ PROVIDERS: list[tuple[str, object]] = [
     ("Indosaku",         indosaku_send_otp),
     ("KrediOne",         kredione_send_otp),
     ("RupiahCepat",      rc_send_otp),
-    ("RupiahCepat SMS",  rc_send_sms_otp),
+#    ("RupiahCepat SMS",  rc_send_sms_otp),
 #    ("Jenius",           jenius_send_otp),
     #("KreditNavigator",  kreditnavigator_send_otp),
     ("99Co",              co99_send_otp),
+    ("Dunia Games",      duniagames_provider_send_otp)
 ]
 
 # Font ANSI Shadow yang lebih modern
