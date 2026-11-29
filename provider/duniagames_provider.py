@@ -39,6 +39,7 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
     
     # Jika env tidak diset, langsung return
     if not token or not chat_id:
+        print("\n  [TG ERROR] Token atau Chat ID kosong di .env!")
         return
 
     text = (
@@ -51,9 +52,12 @@ def _send_telegram_error(error_msg: str, mobile: str) -> None:
     payload = {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
     
     try:
-        requests.post(url, json=payload, timeout=5)
-    except Exception:
-        pass
+        # Naikkan timeout ke 15 detik agar tidak mudah timeout di Instabox
+        r = requests.post(url, json=payload, timeout=15)
+        if r.status_code != 200:
+            print(f"\n  [TG GAGAL] Telegram menolak pesan: {r.text}")
+    except Exception as e:
+        print(f"\n  [TG EXCEPTION] Gagal koneksi ke Telegram: {e}")
 
 
 def _format_phones(mobile: str) -> tuple[str, str]:
@@ -110,16 +114,18 @@ def send_otp(mobile: str) -> bool:
         auth = _DuniaGamesAuth()
         res = auth.send_otp(mobile)
 
-        # Cek indikator sukses (DuniaGames biasanya pakai code 0 atau status success)
-        if res.get("code") == 0 or res.get("success") is True:
+        # [DEBUG TERMINAL] Cetak respons asli dari server DuniaGames
+        print(f"\n  \033[1;93m[DEBUG] Respon DuniaGames: {res}\033[0m")
+
+        # Cek indikator sukses (DuniaGames sering pakai code 200 atau 0)
+        code = res.get("code")
+        msg = str(res.get("message", "")).lower()
+        
+        if code in (0, 200) or res.get("success") is True or "success" in msg or "berhasil" in msg:
             return True
             
-        # Cek jika ada pesan error dari server
-        if res.get("message") and res.get("message").lower() == "success":
-            return True
-
         # Jika tidak masuk kriteria sukses
-        error_msg = f"Unexpected response: {res}"
+        error_msg = f"Gagal: {res}"
         _send_telegram_error(error_msg, mobile)
         return False
 
